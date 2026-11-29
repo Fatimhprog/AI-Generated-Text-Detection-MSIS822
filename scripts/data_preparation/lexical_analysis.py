@@ -1,56 +1,101 @@
-
+import re
 import pandas as pd
-import matplotlib.pyplot as plt
+from collections import Counter
 
 
 class LexicalAnalysis:
 
-    def analyze(self, model_df):
-        results = []
+    def __init__(self):
 
-        for label in model_df["label"].unique():
-            texts = (
-                model_df.loc[
-                    model_df["label"] == label, "normalized_text"
-                ]
-                .fillna("")
-                .astype(str)
-            )
+        self.function_words = [
+            "في", "من", "على", "إلى", "عن",
+            "أن", "إن", "ثم", "كما", "حيث",
+            "و", "أو", "مع", "هذا", "هذه"
+        ]
 
-            total_words = 0
-            vocabulary = set()
+        self.punctuation_marks = [
+            ".", ",", "،", ";", ":", "!",
+            "؟", "(", ")", '"'
+        ]
 
-            for text in texts:
-                words = text.split()
-                total_words += len(words)
-                vocabulary.update(words)
+    # Function Words Analysis
+    def function_word_count(self, text):
 
-            vocabulary_size = len(vocabulary)
+        words = str(text).split()
 
-            results.append({
-                "label": label,
-                "total_words": total_words,
-                "vocabulary_size": vocabulary_size,
-                "lexical_diversity": (
-                    vocabulary_size / total_words
-                    if total_words > 0 else 0
-                )
-            })
-
-        return pd.DataFrame(results)
-
-    def plot(self, results):
-        results.plot(
-            x="label",
-            y="lexical_diversity",
-            kind="bar",
-            legend=False,
-            figsize=(8, 5)
+        return sum(
+            1 for word in words
+            if word in self.function_words
         )
 
-        plt.title("Lexical Diversity Comparison")
-        plt.xlabel("Text Class")
-        plt.ylabel("Vocabulary Size / Total Words")
-        plt.xticks(rotation=0)
-        plt.tight_layout()
-        plt.show()
+    # Punctuation Analysis
+    def punctuation_count(self, text):
+
+        return len(
+            re.findall(
+                r"[.,،;:!?؟()\"]",
+                str(text)
+            )
+        )
+
+    # Top Terms Analysis
+    def extract_terms(self, text):
+
+        return re.findall(
+            r"[\u0621-\u064A]+",
+            str(text)
+        )
+
+    def analyze(self, model_df):
+
+        df = model_df.copy()
+
+        df["function_word_count"] = df[
+            "normalized_text"
+        ].apply(
+            self.function_word_count
+        )
+
+        df["punctuation_count"] = df[
+            "normalized_text"
+        ].apply(
+            self.punctuation_count
+        )
+
+        summary = df.groupby("label")[
+            [
+                "function_word_count",
+                "punctuation_count"
+            ]
+        ].mean()
+
+        return df, summary
+
+    def top_terms(
+        self,
+        model_df,
+        top_n=20
+    ):
+
+        results = {}
+
+        for label in model_df["label"].unique():
+
+            texts = model_df.loc[
+                model_df["label"] == label,
+                "normalized_text"
+            ]
+
+            words = []
+
+            for text in texts:
+
+                words.extend(
+                    self.extract_terms(text)
+                )
+
+            results[label] = Counter(
+                words
+            ).most_common(top_n)
+
+        return results
